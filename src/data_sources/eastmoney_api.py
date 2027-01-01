@@ -112,20 +112,26 @@ class EastMoneyAPI:
         )
         if fund_code.startswith(skip_prefixes):
             return None
-            
+
+        # 熔断：fundgz 实时估值接口已于 2024 年下线（返回"页面未找到"HTML）。
+        # 首次确认失效后直接跳过后续所有调用，避免每只基金白等一次 5 秒超时。
+        if getattr(self, "_valuation_disabled", False):
+            return None
+
         timestamp = int(time.time() * 1000)
         url = f"http://fundgz.1234567.com.cn/js/{fund_code}.js?rt={timestamp}"
-        
+
         try:
             response = self.session.get(url, timeout=5)
             response.raise_for_status()
             content = response.text
-            
+
             # 格式: jsonpgz({"fundcode":"510300","name":"...","jzrq":"...","dwjz":"...","gsz":"...","gszzl":"...","gztime":"..."});
             match = re.search(r'jsonpgz\((.*)\)', content)
             if not match:
-                # 可能是基金没有实时估值数据，或者停牌等
-                logger.debug(f"未找到基金 {fund_code} 的实时估值数据")
+                # 接口已下线：返回的是 HTML 错误页而非 JSONP。熔断后续调用。
+                self._valuation_disabled = True
+                logger.warning("fundgz 实时估值接口已失效（返回非 JSONP 内容），本次运行不再尝试该接口")
                 return None
                 
             data_json = match.group(1)

@@ -249,7 +249,7 @@ class EastMoneyDataFetcher(DataFetcher):
                     if blob:
                         loaded_cache = json.loads(blob)
                         # 更新实例缓存（实际上由于引用绑定，也就是更新全局缓存）
-                        self._nav_cache.clear()
+                        # 合并而非清空：保护 Web 层补充的 F10 净值不被抹掉
                         self._nav_cache.update(loaded_cache)
                         
                         _NAV_CACHE_TIME = now
@@ -272,7 +272,7 @@ class EastMoneyDataFetcher(DataFetcher):
         
         # 只拉取我们关心的基金净值
         new_navs = self.api.get_all_fund_nav(target_codes=target_codes)
-        self._nav_cache.clear()
+        # 合并而非清空：保护 Web 层补充的 F10 净值不被抹掉
         self._nav_cache.update(new_navs)
         
         # 3. 保存缓存
