@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fund-arbitrage-monitor"
-version = "0.1.0"
-description = "桌面应用用于监控ETF和LOF基金套利机会"
+version = "0.2.0"
+description = "基金套利监控：网页看板 + 可执行性判定 + 自动通知（Python 引擎 + FastAPI + ECharts）"
 readme = "README.md"
 authors = [
     {name = "Developer", email = "developer@example.com"}
@@ -24,9 +24,11 @@ classifiers = [
 ]
 requires-python = ">=3.9"
 dependencies = [
-    "PyQt6>=6.5.0",
     "pandas>=2.0.0",
     "requests>=2.31.0",
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0",
+    "openpyxl>=3.1.0",
 ]
 
 [project.optional-dependencies]

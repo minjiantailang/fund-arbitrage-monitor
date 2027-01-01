@@ -1,278 +1,81 @@
-# 基金套利监控桌面应用
+# 基金套利监控（网页版）
 
-[![CI/CD Pipeline](https://github.com/minjiantailang/fund-arbitrage-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/minjiantailang/fund-arbitrage-monitor/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-89%25-brightgreen)](htmlcov/index.html)
-[![Python](https://img.shields.io/badge/python-3.9+-blue.svg)](https://python.org)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+监控 ETF / LOF / REIT 基金的场内外价差，**只把"真实可执行"的套利机会告诉你**，发现即弹系统通知。
 
-一个基于 Python PyQt6 的桌面应用，用于监控 ETF 和 LOF 基金的套利机会。
+> 架构：Python 引擎（数据抓取 / 套利计算 / SQLite 缓存）+ FastAPI 服务 + 浏览器看板（ECharts）。
+> 早期 PyQt6 桌面版已退役，完整历史见 git 记录与 `docs/legacy/`。
 
-![应用截图](docs/screenshot.png)
-
-## ✨ 功能特性
-
-### 核心功能
-- **实时监控**：监控 ETF 基金净值与市场价格差异
-- **LOF 套利**：监控 LOF 基金场内交易价格与场外申购赎回净值差异
-- **套利计算**：自动计算套利收益率，考虑交易费用
-- **仪表盘**：显示套利机会统计和关键指标
-- **基金列表**：支持搜索、筛选、排序的基金列表
-- **图表分析**：价格历史、收益率趋势、价差分布图表
-
-### 用户体验
-- **🎨 现代界面**：全新的 Modern 风格 UI，卡片式布局，清爽专业
-- **⚡️ 自动刷新**：每 5 分钟自动更新数据，保持行情实时性
-- **⌨️ 快捷键支持**：完善的键盘快捷键操作
-- **📁 多格式导出**：所见即所得的数据导出（Excel/CSV/JSON）
-- **💾 数据缓存**：本地 SQLite 数据库缓存历史数据
-- **💻 跨平台**：支持 Windows 和 macOS
-
-### 快捷键
-
-| 快捷键 | 功能 |
-|--------|------|
-| `Ctrl+R` / `F5` | 立即刷新数据 |
-| `Ctrl+E` | 导出当前列表数据 |
-| `Ctrl+F` | 聚焦搜索框 |
-| `Escape` | 清除选择 |
-
-## 🛠 技术栈
-
-| 类别 | 技术 |
-|------|------|
-| **语言** | Python 3.9+ |
-| **GUI框架** | PyQt6 |
-| **图表** | PyQt6-Charts (可选) |
-| **数据处理** | Pandas |
-| **数据库** | SQLite |
-| **HTTP请求** | Requests |
-| **测试框架** | pytest, pytest-qt |
-| **代码检查** | Ruff, MyPy |
-
-## 📦 安装
-
-### 从源码安装
-
-1. 克隆仓库：
-   ```bash
-   git clone https://github.com/minjiantailang/fund-arbitrage-monitor.git
-   cd fund-arbitrage-monitor
-   ```
-
-2. 创建虚拟环境：
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # Linux/macOS
-   # 或
-   venv\Scripts\activate  # Windows
-   ```
-
-3. 安装依赖：
-   ```bash
-   pip install -e .
-   ```
-
-4. 安装开发依赖（可选）：
-   ```bash
-   pip install -e ".[dev]"
-   ```
-
-5. 安装图表支持（可选）：
-   ```bash
-   pip install -e ".[charts]"
-   ```
-
-### 使用可执行文件
-
-下载对应平台的预编译版本：
-- **Windows**: `fund-arbitrage-monitor-windows.exe`
-- **macOS**: `fund-arbitrage-monitor-macos.app`
-- **Linux**: `fund-arbitrage-monitor-linux`
-
-> **Windows 用户提示**：请查看 [WINDOWS_GUIDE.md](WINDOWS_GUIDE.md) 获取详细的 Windows 安装、运行和打包指南。
-
-## 🚀 使用说明
-
-### 启动应用
+## 快速开始
 
 ```bash
-# 从源码运行
-python -m src.main
+# 方式一（推荐，macOS）：双击项目根目录的
+#   启动看板.command        # 启动并自动打开浏览器
+#   启动监控后台.command     # 后台常驻（适合加入登录项开机自启）
+#   停止监控.command         # 停止监控服务
 
-# 或使用安装的脚本
-fund-arbitrage-monitor
+# 方式二：命令行
+python3 -m venv venv
+./venv/bin/pip install -r requirements.txt
+./venv/bin/python -m uvicorn webapp.api:app --host 0.0.0.0 --port 8321
+# 浏览器打开 http://127.0.0.1:8321
 ```
 
-### 基本操作
+启动后服务自动：补净值（每日一次）→ 抓行情（交易时段每 5 分钟，休市每小时保活）→ 实查申购状态 → 判定可执行机会 → 新增即通知。
 
-1. **刷新数据**：点击工具栏的"刷新数据"按钮或按 F5 获取最新基金数据
-2. **筛选基金**：使用右侧的筛选器按类型、价差范围筛选基金
-3. **查看详情**：双击基金行查看该基金的详细历史图表
-4. **导出数据**：点击"导出CSV"按钮或按 Ctrl+E 导出数据
-5. **切换主题**：点击"切换主题"按钮或按 Ctrl+T 切换亮色/暗色主题
+## 核心概念：价差 ≠ 机会
 
-### 数据导出格式
+场内价格高于参考净值（溢价）只是必要条件。**能真做的机会必须六条判据全过**：
 
-| 格式 | 说明 |
-|------|------|
-| CSV | 标准逗号分隔格式，支持Excel打开 |
-| JSON | 结构化JSON格式，便于程序处理 |
-| Excel | 原生Excel格式 (.xlsx) |
-| HTML | 精美的可视化报告 |
+1. 普通 **LOF**（ETF 一级市场是实物股票篮子申购，个人不可操作；REITs 无常规申购通道）
+2. **申购状态开放**（每轮刷新实时查询天天基金接口，暂停申购的高溢价无法兑现）
+3. **境内标的**（非 QDII：净值滞后境外造成伪溢价，且申购普遍受限）
+4. **非"定开/封闭/持有期"**（封闭期内无申赎，溢价缺乏收敛机制）
+5. **扣费净收益 ≥ 1.5%**（覆盖 T+2 到账期间的波动风险）
+6. **当日成交额 ≥ 100 万**（流动性不足价差无法兑现）
 
-## 🧪 开发
+看板提供"仅看可执行"开关与申购状态列；可执行事件落盘 `~/.fund_arbitrage_monitor/executable_events.jsonl`。
 
-### 项目结构
+## 看板功能
+
+- 统计卡片（监控基金 / 价差机会 / **可执行机会** / 平均与最大溢价）
+- 基金列表：净收益%、机会等级、方向、申购状态（悬浮显示实查时间）、成交额；表头点击排序、机会行高亮
+- 溢价率 30 天走势图（ECharts：悬浮读数、缩放平移）
+- 筛选即时生效：类型 / 净收益下限 / 排序 / 仅看有机会 / 仅看可执行 / 搜索（防抖）
+- 暗色主题一键切换；导出 CSV / JSON
+
+## 定时与通知
+
+- **盘中实时提醒**：服务运行时，每轮刷新检测可执行集合，新增标的即刻弹 macOS 通知（事件同步落盘）
+- **每日日报**：`webapp/daily_report.py` 可被任意调度器调用（服务健康 / 今日事件 / 价差榜 TOP5）
+- **开机自启**：把 `启动监控后台.command` 加入"系统设置 → 通用 → 登录项"
+
+## 项目结构
 
 ```
-fund-arbitrage-monitor/
+├── webapp/
+│   ├── api.py            # FastAPI 接口层（复用引擎，含可执行性判定与状态轮询）
+│   ├── daily_report.py   # 每日日报脚本（供调度器调用）
+│   └── static/           # ECharts 看板（echarts 本地化，离线可用）
 ├── src/
-│   ├── models/              # 数据模型层
-│   │   ├── database.py      # 数据库操作
-│   │   ├── data_fetcher.py  # 数据获取器
-│   │   ├── arbitrage_calculator.py  # 套利计算
-│   │   └── fund_manager.py  # 基金管理器
-│   ├── ui/                  # 用户界面层
-│   │   ├── main_window.py   # 主窗口
-│   │   ├── dashboard_widget.py  # 仪表盘
-│   │   ├── fund_list_widget.py  # 基金列表
-│   │   ├── chart_widget.py  # 图表组件
-│   │   ├── filters_widget.py  # 筛选器
-│   │   └── theme_manager.py # 主题管理
-│   ├── controllers/         # 控制器层
-│   │   ├── main_controller.py
-│   │   ├── data_controller.py
-│   │   └── signal_manager.py
-│   ├── utils/               # 工具模块
-│   │   └── data_exporter.py # 数据导出器
-│   └── main.py              # 应用入口
-├── tests/                   # 测试文件
-│   ├── unit/                # 单元测试
-│   ├── ui/                  # UI测试
-│   ├── integration/         # 集成测试
-│   └── performance/         # 性能测试
-├── .github/workflows/       # CI/CD配置
-└── pyproject.toml           # 项目配置
+│   ├── models/           # 引擎：数据抓取 / 套利计算 / SQLite / 清洗
+│   ├── data_sources/     # 东方财富 / 新浪接口封装
+│   └── ui/               # （退役）PyQt 桌面界面
+├── tests/                # 测试（89% 覆盖）
+├── 启动看板.command / 启动监控后台.command / 停止监控.command
+└── docs/                 # 设计文档与历史归档
 ```
 
-### 开发环境设置
+## 数据源与已知限制
 
-```bash
-# 安装开发依赖
-pip install -e ".[dev]"
+- 行情：新浪（优先）+ 东方财富；净值：东财全量接口 + F10 逐只补充（T-1 单位净值）
+- 参考净值为 T-1 口径，盘中实际申购价以当晚公布净值为准；QDII 滞后更久
+- Mac 睡眠/关机期间监控中断；7×24 需部署到云服务器
+- 数据源接口有频率限制，请勿滥用
 
-# 安装图表支持
-pip install PyQt6-Charts
-```
+## 免责声明
 
-### 运行测试
+本工具仅供学习和研究使用，不构成投资建议。基金投资有风险，请谨慎决策。
 
-```bash
-# 运行所有测试
-pytest tests/ --run-ui --run-integration --run-slow -v
-
-# 运行单元测试
-pytest tests/unit -v
-
-# 运行UI测试
-pytest tests/ui --run-ui -v
-
-# 运行集成测试
-pytest tests/integration --run-integration -v
-
-# 运行性能测试
-pytest tests/performance --run-slow -v
-
-# 生成覆盖率报告
-pytest tests/ --run-ui --run-integration --run-slow --cov=src --cov-report=html
-```
-
-### 代码质量
-
-```bash
-# 代码检查
-ruff check src/ tests/
-
-# 类型检查
-mypy src/ --ignore-missing-imports
-
-# 代码格式化
-ruff format src/ tests/
-```
-
-### 构建可执行文件
-
-```bash
-# 安装构建依赖
-pip install -e ".[build]"
-
-# 使用PyInstaller构建
-python build.py
-
-# 或手动构建
-pyinstaller --name="fund-arbitrage-monitor" \
-            --windowed \
-            --icon=assets/icon.ico \
-            --add-data="assets:assets" \
-            src/main.py
-```
-
-## 📊 测试覆盖率
-
-| 模块 | 覆盖率 |
-|------|--------|
-| `src/ui/theme_manager.py` | 100% |
-| `src/ui/dashboard_widget.py` | 99% |
-| `src/models/data_fetcher.py` | 98% |
-| `src/ui/filters_widget.py` | 95% |
-| `src/controllers/main_controller.py` | 94% |
-| `src/controllers/signal_manager.py` | 93% |
-| `src/ui/chart_widget.py` | 92% |
-| **总计** | **89%** |
-
-## 🔌 数据源
-
-应用使用东方财富API获取基金数据：
-- 基金净值查询
-- 实时行情数据
-- LOF基金场内外数据
-
-**注意**：API有频率限制，请合理使用。应用实现了数据缓存机制以减少API调用。
-
-## 🤝 贡献
-
-欢迎提交Issue和Pull Request！
-
-### 开发流程
-
-1. Fork仓库
-2. 创建功能分支 (`git checkout -b feature/amazing-feature`)
-3. 编写测试
-4. 提交更改 (`git commit -m 'Add some amazing feature'`)
-5. 确保测试通过 (`pytest`)
-6. 推送到分支 (`git push origin feature/amazing-feature`)
-7. 创建Pull Request
-
-### 代码规范
-
-- 遵循 PEP 8 编码规范
-- 使用类型注解
-- 编写单元测试（覆盖率 > 80%）
-- 更新相关文档
-
-## 📄 许可证
-
-本项目采用MIT许可证。详见 [LICENSE](LICENSE) 文件。
-
-## ⚠️ 免责声明
-
-本工具仅供学习和研究使用，不构成投资建议。基金投资有风险，请谨慎决策。作者不对因使用本工具造成的任何投资损失负责。
-
-## 📮 联系方式
+## 联系方式
 
 - 问题反馈：[GitHub Issues](https://github.com/minjiantailang/fund-arbitrage-monitor/issues)
-- 功能建议：[GitHub Discussions](https://github.com/minjiantailang/fund-arbitrage-monitor/discussions)
-
----
-
-*最后更新：2026年1月31日*
