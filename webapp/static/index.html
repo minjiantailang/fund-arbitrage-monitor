@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>基金套利监控</title>
+<script src="/static/vendor/echarts.min.js"></script>
+<style>
+:root {
+  --bg: #f0f2f5;
+  --card: #ffffff;
+  --text: #262626;
+  --muted: #8c8c8c;
+  --border: #e8e8e8;
+  --accent: #1890ff;
+  --accent-surface: #e6f7ff;
+  --up: #e2483d;
+  --up-surface: #fdeceb;
+  --down: #2e9e5b;
+  --down-surface: #e9f7ee;
+  --warn: #d48806;
+  --warn-surface: #fff7e6;
+  --hover: #f5f7fa;
+}
+html[data-theme="dark"] {
+  --bg: #141414;
+  --card: #1f1f1f;
+  --text: #e6e6e6;
+  --muted: #8c8c8c;
+  --border: #333333;
+  --accent: #40a9ff;
+  --accent-surface: #11253a;
+  --up: #ff6b60;
+  --up-surface: #3a1917;
+  --down: #5ecf8e;
+  --down-surface: #14301f;
+  --warn: #e8b45a;
+  --warn-surface: #33270e;
+  --hover: #262626;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg); color: var(--text);
+  font-size: 13px; line-height: 1.6;
+  transition: background .25s, color .25s;
+}
+.wrap { max-width: 1280px; margin: 0 auto; padding: 16px 20px 32px; }
+
+/* 顶栏 */
+.topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.topbar h1 { font-size: 16px; font-weight: 500; }
+.topbar .spacer { flex: 1; }
+.btn {
+  border: 0.5px solid var(--border); background: var(--card); color: var(--text);
+  border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer;
+  transition: background .15s;
+}
+.btn:hover { background: var(--hover); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { opacity: .9; background: var(--accent); }
+.progress-wrap { display: none; align-items: center; gap: 8px; min-width: 180px; flex: 1; max-width: 320px; }
+.progress-wrap.show { display: flex; }
+.progress-bar { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.progress-inner { height: 100%; background: var(--accent); width: 0%; transition: width .4s; }
+.progress-text { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.countdown { font-size: 12px; color: var(--muted); background: var(--card); border: 0.5px solid var(--border);
+  border-radius: 10px; padding: 3px 10px; white-space: nowrap; }
+.updated { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* 统计卡片 */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.stat-card { background: var(--card); border-radius: 12px; padding: 14px 16px; border: 0.5px solid var(--border); }
+.stat-label { font-size: 12px; color: var(--muted); }
+.stat-value { font-size: 22px; font-weight: 500; margin-top: 2px; }
+.stat-value.up { color: var(--up); }
+.stat-value.down { color: var(--down); }
+
+/* 筛选栏 */
+.filters {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: var(--card); border: 0.5px solid var(--border); border-radius: 12px;
+  padding: 10px 14px; margin-bottom: 14px; font-size: 12.5px;
+}
+.filters label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.filters select, .filters input[type="text"] {
+  background: var(--card); color: var(--text); border: 0.5px solid var(--border);
+  border-radius: 6px; padding: 4px 8px; font-size: 12.5px; outline: none;
+}
+.filters input[type="text"] { width: 150px; }
+.filters input[type="checkbox"] { accent-color: var(--accent); }
+.filter-hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+/* 主区域 */
+.main { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .main { grid-template-columns: 1fr; } }
+
+.panel { background: var(--card); border: 0.5px solid var(--border); border-radius: 12px; overflow: hidden; }
+.panel-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 0.5px solid var(--border); }
+.panel-head .title { font-size: 13.5px; font-weight: 500; }
+.panel-head .meta { margin-left: auto; font-size: 12px; color: var(--muted); }
+
+.table-scroll { overflow: auto; max-height: 62vh; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+thead th {
+  position: sticky; top: 0; background: var(--card); z-index: 1;
+  text-align: right; padding: 8px 10px; color: var(--muted); font-weight: 400;
+  border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; white-space: nowrap;
+}
+thead th:hover { color: var(--text); }
+thead th.left, td.left { text-align: left; }
+thead th.center, td.center { text-align: center; }
+tbody td { padding: 7px 10px; text-align: right; border-bottom: 0.5px solid var(--border); white-space: nowrap; }
+tbody tr { cursor: pointer; transition: background .12s; }
+tbody tr:hover { background: var(--hover); }
+tbody tr.selected { background: var(--accent-surface); }
+tbody tr.opp { background: var(--up-surface); }
+html[data-theme="dark"] tbody tr.opp { background: var(--up-surface); }
+.num-up { color: var(--up); }
+.num-down { color: var(--down); }
+.badge { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 11.5px; }
+.badge.excellent { background: var(--up-surface); color: var(--up); }
+.badge.good { background: var(--warn-surface); color: var(--warn); }
+.badge.weak { background: var(--hover); color: var(--muted); }
+.badge.ok { background: var(--down-surface); color: var(--down); }
+.badge.bad { background: var(--up-surface); color: var(--up); }
+.type-tag { color: var(--muted); font-size: 11px; margin-left: 4px; }
+.type-tag.reit { color: var(--warn); }
+.empty-row td { text-align: center; color: var(--muted); padding: 28px 0; }
+
+.chart-box { width: 100%; height: 420px; }
+.chart-note { padding: 8px 14px 12px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <h1>基金套利监控</h1>
+    <button class="btn primary" id="refreshBtn">立即刷新</button>
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar"><div class="progress-inner" id="progressInner"></div></div>
+      <span class="progress-text" id="progressText">0%</span>
+    </div>
+    <span class="countdown" id="countdown">自动刷新 --:--</span>
+    <span class="updated" id="updatedAt"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="exportBtn">导出 CSV</button>
+    <button class="btn" id="themeBtn">切换主题</button>
+  </div>
+
+  <div class="stats" id="statsRow"></div>
+
+  <div class="filters">
+    <label>类型
+      <select id="fType">
+        <option value="all">全部</option>
+        <option value="ETF">ETF</option>
+        <option value="LOF">LOF</option>
+      </select>
+    </label>
+    <label>净收益 ≥
+      <select id="fMinYield">
+        <option value="">不限</option>
+        <option value="0">0%</option>
+        <option value="0.3">0.3%</option>
+        <option value="0.5" selected>0.5%</option>
+        <option value="1">1%</option>
+        <option value="2">2%</option>
+      </select>
+    </label>
+    <label>排序
+      <select id="fSort">
+        <option value="yield_desc">净收益% 降序</option>
+        <option value="spread_desc">价差% 降序</option>
+        <option value="spread_asc">价差% 升序</option>
+        <option value="code_asc">代码 升序</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="fExecutable"> 仅看可执行</label>
+    <label><input type="checkbox" id="fOnlyOpp"> 仅看有机会</label>
+    <label>搜索 <input type="text" id="fSearch" placeholder="代码或名称"></label>
+    <span class="filter-hint" id="filterHint">筛选即时生效</span>
+  </div>
+
+  <div class="main">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="title">基金列表</span>
+        <span class="meta" id="listMeta">总计 0</span>
+      </div>
+      <div class="table-scroll">
+        <table id="fundTable">
+          <thead>
+            <tr>
+              <th class="left" data-key="code">代码</th>
+              <th class="left" data-key="name">名称</th>
+              <th data-key="nav">净值</th>
+              <th data-key="price">价格</th>
+              <th data-key="spread_pct">价差%</th>
+              <th data-key="yield_pct">净收益%</th>
+              <th class="center" data-key="opportunity_level">等级</th>
+              <th class="center">方向</th>
+              <th class="center">申购</th>
+              <th data-key="amount">成交额(万)</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <span class="title" id="chartTitle">溢价率走势</span>
+        <span class="meta" id="chartMeta">点击左侧列表任意基金查看</span>
+      </div>
+      <div class="chart-box" id="chart"></div>
+      <div class="chart-note">溢价 = 场内价格高于参考净值（T-1 单位净值），折价相反；服务端每 5 分钟自动刷新。注意：REITs 无常规申购通道、QDII 申购常受额度限制，其高溢价未必能通过"申购→场内卖出"兑现，仅供参考。</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+
+/* ---------------- 主题 ---------------- */
+const themeBtn = document.getElementById("themeBtn");
+function currentTheme() { return localStorage.getItem("fam-theme") ||
+  (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+function applyTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  localStorage.setItem("fam-theme", t);
+  if (chart && chartData.length) renderChart();  // 图表颜色跟随主题
+}
+themeBtn.addEventListener("click", () => applyTheme(currentTheme() === "dark" ? "light" : "dark"));
+
+/* ---------------- 状态 ---------------- */
+let allFunds = [];       // 当前接口返回的全部行
+let viewFunds = [];      // 排序后的展示行
+let selectedCode = null;
+let chart = null;
+let chartData = [];
+let sortKey = "yield_pct", sortDir = "desc";
+let refreshTimerId = null, pollTimerId = null;
+
+/* ---------------- 工具 ---------------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt3 = (v) => v == null ? "--" : Number(v).toFixed(3);
+const fmt2s = (v) => v == null ? "--" : (v >= 0 ? "+" : "") + Number(v).toFixed(2);
+const fmtWan = (v) => v == null || v === "" ? "--" : Math.round(v / 10000).toLocaleString("zh-CN");
+const LEVEL_TEXT = { excellent: "优秀", good: "良好", weak: "一般", none: "无" };
+
+function numClass(v) { return v > 0 ? "num-up" : v < 0 ? "num-down" : ""; }
+
+/* ---------------- 统计卡片 ---------------- */
+function renderStats(stats) {
+  const execN = stats.executable_count ?? null;
+  const cards = [
+    { label: "监控基金", value: (stats.total_funds || 0).toLocaleString("zh-CN") + " 只", cls: "" },
+    { label: "套利机会", value: (stats.opportunity_count || 0) + " 个", cls: stats.opportunity_count ? "up" : "" },
+    { label: "可执行机会", value: execN == null ? "--" : execN + " 个", cls: execN ? "down" : "" },
+    { label: "平均溢价", value: fmt2s(stats.avg_spread) + "%", cls: numClass(stats.avg_spread) },
+    { label: "最大溢价", value: fmt2s(stats.max_spread) + "%", cls: numClass(stats.max_spread) },
+  ];
+  $("statsRow").innerHTML = cards.map(c =>
+    `<div class="stat-card"><div class="stat-label">${c.label}</div><div class="stat-value ${c.cls}">${c.value}</div></div>`
+  ).join("");
+}
+
+/* ---------------- 列表 ---------------- */
+async function loadFunds() {
+  const params = new URLSearchParams();
+  params.set("fund_type", $("fType").value);
+  const my = $("fMinYield").value;
+  if (my !== "") params.set("min_yield", my);
+  params.set("sort", $("fSort").value);
+  if ($("fOnlyOpp").checked) params.set("only_opportunities", "true");
+  if ($("fExecutable").checked) params.set("executable_only", "true");
+  const kw = $("fSearch").value.trim();
+  if (kw) params.set("search", kw);
+
+  const res = await fetch("/api/funds?" + params.toString());
+  const data = await res.json();
+  allFunds = data.funds || [];
+  viewFunds = [...allFunds];
+  applyClientSort();
+  $("listMeta").textContent = `总计 ${data.total} | 显示 ${allFunds.length}`;
+}
+
+function typeLabel(f) {
+  if (String(f.code).startsWith("508") || String(f.code).startsWith("1801")) return "REIT";
+  return f.type || "";
+}
+
+function renderTable() {
+  const tbody = $("tableBody");
+  if (!viewFunds.length) {
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="10">暂无数据 — 等待服务端刷新或点击右上角"立即刷新"</td></tr>`;
+    return;
+  }
+  viewFunds.forEach(f => { f._typeLabel = typeLabel(f); });
+  tbody.innerHTML = viewFunds.map((f, i) => {
+    const dir = (f.spread_pct ?? 0) > 0 ? `<span class="num-up">溢价</span>`
+              : (f.spread_pct ?? 0) < 0 ? `<span class="num-down">折价</span>` : `<span style="color:var(--muted)">—</span>`;
+    const level = LEVEL_TEXT[f.opportunity_level] || "无";
+    const badgeCls = f.opportunity_level || "none";
+    const typeTag = f._typeLabel ? `<span class="type-tag ${f._typeLabel === "REIT" ? "reit" : ""}">${f._typeLabel}</span>` : "";
+    const sg = f.sgzt;
+    const sgCls = sg === "开放申购" ? "ok" : sg === "暂停申购" ? "bad" : "weak";
+    const sgLabel = sg ? sg.replace("申购", "") : "--";
+    const sgTitle = f.status_checked_at ? `查询于 ${f.status_checked_at}` : "尚未查询";
+    const statusCell = sg ? `<span class="badge ${sgCls}" title="${sgTitle}">${sgLabel}</span>` : `<span style="color:var(--muted)" title="${sgTitle}">--</span>`;
+    return `<tr data-code="${esc(f.code)}" class="${f.is_opportunity ? "opp" : ""}${f.code === selectedCode ? " selected" : ""}">
+      <td class="left">${esc(f.code)}</td>
+      <td class="left" title="${esc(f.description || "")}">${esc(f.name)}${typeTag}</td>
+      <td>${fmt3(f.nav)}</td>
+      <td>${fmt3(f.price)}</td>
+      <td class="${numClass(f.spread_pct)}">${fmt2s(f.spread_pct)}</td>
+      <td class="${numClass(f.yield_pct)}"><b>${fmt2s(f.yield_pct)}</b></td>
+      <td class="center">${f.is_opportunity ? `<span class="badge ${badgeCls}">${level}</span>` : `<span style="color:var(--muted)">—</span>`}</td>
+      <td class="center">${dir}</td>
+      <td class="center">${statusCell}</td>
+      <td>${fmtWan(f.amount)}</td>
+    </tr>`;
+  }).join("");
+
+  tbody.querySelectorAll("tr[data-code]").forEach(tr => {
+    tr.addEventListener("click", () => selectFund(tr.dataset.code));
+  });
+}
+
+function applyClientSort() {
+  const key = sortKey, dir = sortDir === "asc" ? 1 : -1;
+  viewFunds.sort((a, b) => {
+    const va = a[key], vb = b[key];
+    if (key === "code" || key === "name") return String(va ?? "").localeCompare(String(vb ?? "")) * dir;
+    return ((va ?? 0) - (vb ?? 0)) * dir;
+  });
+  renderTable();
+}
+
+document.querySelectorAll("#fundTable thead th[data-key]").forEach(th => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.key;
+    if (sortKey === key) { sortDir = sortDir === "asc" ? "desc" : "asc"; }
+    else { sortKey = key; sortDir = (key === "code" || key === "name") ? "asc" : "desc"; }
+    applyClientSort();
+  });
+});
+
+/* ---------------- 图表 ---------------- */
+function chartColors() {
+  const cs = getComputedStyle(document.documentElement);
+  return {
+    text: cs.getPropertyValue("--muted").trim(),
+    grid: cs.getPropertyValue("--border").trim(),
+    line: cs.getPropertyValue("--accent").trim(),
+    up: cs.getPropertyValue("--up").trim(),
+  };
+}
+
+async function selectFund(code) {
+  selectedCode = code;
+  const row = allFunds.find(f => f.code === code);
+  $("chartTitle").textContent = `溢价率走势: ${row ? row.name : code}`;
+  $("chartMeta").textContent = `代码 ${code}`;
+  renderTable();  // 更新选中高亮
+
+  const res = await fetch(`/api/history/${code}?days=30`);
+  const data = await res.json();
+  chartData = (data.history || []).map(h => [h.timestamp, h.spread_pct]);
+  renderChart();
+}
+
+function renderChart() {
+  if (!chart) {
+    chart = echarts.init($("chart"));
+    window.addEventListener("resize", () => chart.resize());
+  }
+  const c = chartColors();
+  const series = [{
+    name: "价差%",
+    type: "line",
+    data: chartData,
+    showSymbol: chartData.length <= 60,
+    symbolSize: 5,
+    lineStyle: { width: 2, color: c.line },
+    itemStyle: { color: c.line },
+    connectNulls: true,
+    markLine: {
+      silent: true, symbol: "none",
+      data: [{ yAxis: 0 }],
+      lineStyle: { color: c.text, type: "dashed", width: 1, opacity: .6 },
+      label: { show: false },
+    },
+  }];
+  chart.setOption({
+    animationDuration: 300,
+    grid: { left: 50, right: 20, top: 30, bottom: 55 },
+    tooltip: {
+      trigger: "axis",
+      valueFormatter: (v) => Number(v).toFixed(2) + "%",
+    },
+    xAxis: {
+      type: "category", data: chartData.map(p => p[0]),
+      axisLabel: { color: c.text, fontSize: 11, formatter: v => v.slice(5, 16) },
+      axisLine: { lineStyle: { color: c.grid } },
+    },
+    yAxis: {
+      type: "value", scale: true,
+      axisLabel: { color: c.text, fontSize: 11, formatter: "{value}%" },
+      splitLine: { lineStyle: { color: c.grid, opacity: .5 } },
+    },
+    dataZoom: [
+      { type: "inside" },
+      { type: "slider", height: 20, bottom: 8, textStyle: { color: c.text, fontSize: 10 } },
+    ],
+    series,
+  }, { notMerge: true });
+}
+
+/* ---------------- 刷新流程 ---------------- */
+async function triggerRefresh() {
+  const btn = $("refreshBtn");
+  btn.disabled = true;
+  await fetch("/api/refresh", { method: "POST" });
+  pollStatus();  // 立即查询一次
+}
+
+async function pollStatus() {
+  try {
+    const res = await fetch("/api/refresh/status");
+    const st = await res.json();
+    const wrap = $("progressWrap");
+    const btn = $("refreshBtn");
+    if (st.running) {
+      wrap.classList.add("show");
+      $("progressInner").style.width = st.progress + "%";
+      $("progressText").textContent = `${st.progress}% ${st.message || ""}`;
+      btn.disabled = true;
+      if (!refreshTimerId) refreshTimerId = setInterval(pollStatus, 2000);
+    } else {
+      wrap.classList.remove("show");
+      btn.disabled = false;
+      if (refreshTimerId) { clearInterval(refreshTimerId); refreshTimerId = null; }
+      // 刚完成一次刷新 → 拉新数据
+      if (st.result && st.result.timestamp) {
+        const finished = new Date(st.finished_at).getTime();
+        if (Date.now() - finished < 12000) { loadAll(); }
+      }
+      // 倒计时
+      if (st.next_refresh_at) {
+        const remain = Math.max(0, Math.round(st.next_refresh_at - Date.now() / 1000));
+        const m = String(Math.floor(remain / 60)).padStart(2, "0");
+        const s = String(remain % 60).padStart(2, "0");
+        $("countdown").textContent = `自动刷新 ${m}:${s}`;
+      } else {
+        $("countdown").textContent = "自动刷新已启用";
+      }
+    }
+  } catch (e) { /* 服务未就绪时静默 */ }
+}
+
+async function loadStats() {
+  const res = await fetch("/api/stats");
+  const data = await res.json();
+  renderStats(data.stats || {});
+  const lu = data.stats && data.stats.last_update;
+  $("updatedAt").textContent = lu ? "最后更新 " + String(lu).slice(5, 16) : "";
+}
+
+async function loadAll() {
+  await Promise.all([loadStats(), loadFunds()]);
+}
+
+/* ---------------- 筛选事件（即时生效） ---------------- */
+let searchTimer = null;
+$("fType").addEventListener("change", loadFunds);
+$("fMinYield").addEventListener("change", loadFunds);
+$("fSort").addEventListener("change", () => { sortKey = "yield_pct"; sortDir = "desc"; loadFunds(); });
+$("fOnlyOpp").addEventListener("change", loadFunds);
+$("fExecutable").addEventListener("change", loadFunds);
+$("fSearch").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadFunds, 300);  // 防抖 300ms
+});
+
+$("refreshBtn").addEventListener("click", triggerRefresh);
+$("exportBtn").addEventListener("click", () => {
+  const params = new URLSearchParams({ fmt: "csv", fund_type: $("fType").value });
+  if ($("fOnlyOpp").checked) params.set("only_opportunities", "true");
+  window.open("/api/export?" + params.toString());
+});
+
+/* ---------------- 启动 ---------------- */
+applyTheme(currentTheme());
+loadAll();
+pollStatus();
+pollTimerId = setInterval(pollStatus, 5000);
+</script>
+</body>
+</html>
